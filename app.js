@@ -34,6 +34,9 @@
   // state: 0 = browser, 1 = reader
   // items: browser rows, first char is the type:
   //   '<' back/exit, '/' folder, '.' text file (name follows the type char)
+  const ROWS = 8; // list rows visible in the library
+  const ROW_H = 22; // list row spacing
+
   let state = 0,
     folder = '',
     items = [],
@@ -108,7 +111,7 @@
     dirs.forEach((n) => items.push('/' + n));
     txts.forEach((n) => items.push('.' + n));
     idx = E.clip(idx, 0, items.length - 1);
-    top = E.clip(top, Math.max(0, idx - 7), idx);
+    top = E.clip(top, Math.max(0, idx - ROWS + 1), idx);
   }
 
   function loadSave() {
@@ -156,14 +159,21 @@
 
     // Swap CR/tab for spaces (same length, so byte offsets stay correct)
     const text = d ? E.toString(d).replace(/[\r\t]/g, ' ') : '';
-    const w = G.setFontMonofonto16().wrapString(text, 372);
-    lines = w.slice(0, 14);
-    eof = w.length <= 14;
+    const w = G.setFontMonofonto16().wrapString(text, 360);
+    lines = w.slice(0, 13);
+    eof = w.length <= 13;
 
-    // Remember where the next page starts
+    // Remember where the next page starts. Step over the break between
+    // lines before matching each one, so a blank line (which matches
+    // anywhere) still moves past its newline and isn't shown again at the
+    // top of the next page.
     if (!eof && offs.length === p + 1) {
       let c = 0;
-      lines.forEach((l) => {
+      lines.forEach((l, k) => {
+        if (k) {
+          while (text[c] === ' ') c++;
+          if (text[c] === '\n') c++;
+        }
         const i = text.indexOf(l, c);
         c = i < 0 ? c + l.length : i + l.length;
       });
@@ -179,21 +189,21 @@
     G.setColor(3)
       .setFontMonofonto36()
       .setFontAlign(0, 0)
-      .drawString('BOOK-IT', 200, 22);
+      .drawString('BOOK-IT', 200, 28);
 
     G.setColor(2).setFontMonofonto16();
     const s = G.wrapString(sub, 380);
-    if (s.length > 1) G.drawString(s[0], 200, 52).drawString(s[1], 200, 68);
-    else G.drawString(s[0], 200, 60);
+    if (s.length > 1) G.drawString(s[0], 200, 57).drawString(s[1], 200, 73);
+    else G.drawString(s[0], 200, 65);
 
-    G.drawRect(6, 82, 393, 296).drawRect(7, 83, 392, 295);
+    G.drawRect(12, 85, 387, 272).drawRect(13, 86, 386, 271);
 
     G.setColor(3).setFontAlign(-1, -1);
-    const end = Math.min(top + 8, items.length);
+    const end = Math.min(top + ROWS, items.length);
     for (let i = top; i < end; i++) {
       const it = items[i];
       const c = it[0];
-      const y = 92 + (i - top) * 24;
+      const y = 95 + (i - top) * ROW_H;
       const label = fit(
         c === '<'
           ? '< ' + it.slice(1)
@@ -205,11 +215,11 @@
       G.drawString(label, 20, y);
       if (i === idx) {
         const w = G.stringWidth(label);
-        G.drawRect(17, y - 2, 23 + w, y + 16).drawRect(
+        G.drawRect(17, y - 2, 23 + w, y + 19).drawRect(
           16,
           y - 3,
           24 + w,
-          y + 17,
+          y + 20,
         );
       }
     }
@@ -220,7 +230,7 @@
         .drawString(
           'Place a .txt file in the\nTXT folder, or a sub-folder\nwith files to start reading!',
           200,
-          200,
+          180,
         );
     }
     G.flip();
@@ -233,24 +243,24 @@
     let n = file.slice(file.lastIndexOf('/') + 1);
     const d = n.lastIndexOf('.');
     if (d > 0) n = n.slice(0, d);
-    G.drawString(fit(n, 380), 200, 1);
+    G.drawString(fit(n, 312), 200, 8);
 
-    G.drawRect(6, 19, 393, 282).drawRect(7, 20, 392, 281);
+    G.drawRect(12, 27, 387, 271).drawRect(13, 28, 386, 270);
 
     G.setFontAlign(-1, -1);
     for (let i = 0; i < lines.length; i++)
-      G.drawString(lines[i], 14, 24 + i * 18);
+      G.drawString(lines[i], 20, 32 + i * 18);
 
     G.setColor(2)
       .setFontAlign(0, 0)
-      .drawString('Page ' + (page + 1), 200, 291);
+      .drawString('Page ' + (page + 1), 200, 282);
     G.flip();
   }
 
   function move(dir) {
     idx = E.clip(idx + dir, 0, items.length - 1);
     if (idx < top) top = idx;
-    if (idx >= top + 8) top = idx - 7;
+    if (idx >= top + ROWS) top = idx - ROWS + 1;
     drawBrowser();
   }
 
