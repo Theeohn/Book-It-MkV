@@ -43,8 +43,10 @@
     idx = 0,
     top = 0,
     file = '',
-    offs = [0],
-    page = 0,
+    size = 0, // size of the open book, to spot a changed file
+    page = 0, // current page, from 0
+    pages = 0, // page starts recorded in the book's .idx file
+    off = 0, // byte where the current page starts
     lines = [],
     eof = false,
     sub = '',
@@ -114,46 +116,94 @@
     top = E.clip(top, Math.max(0, idx - ROWS + 1), idx);
   }
 
-  function loadSave() {
-    offs = [0];
-    page = 0;
+  // Move a file's read position to byte n
+  function seekTo(f, n) {
+    if (f.seek) return f.seek(n);
+    while (n > 0) {
+      const c = f.read(Math.min(n, 1024));
+      if (!c) break;
+      n -= c.length;
+    }
+  }
+
+  // Where each page starts is kept in a small binary file next to the book
+  // (BOOK.txt.idx, 4 bytes per page), not in RAM, so memory use doesn't grow
+  // with the length of the book.
+  function idxRead(p) {
     try {
-      const j = JSON.parse(fs.readFileSync('TXT/' + file + '.sav'));
-      if (j && j.o && j.p !== undefined) {
-        offs = j.o;
-        page = E.clip(j.p, 0, offs.length - 1);
-      }
+      const f = E.openFile('TXT/' + file + '.idx', 'r');
+      seekTo(f, p * 4);
+      const b = E.toString(f.read(4));
+      f.close();
+      return (
+        b.charCodeAt(0) |
+        (b.charCodeAt(1) << 8) |
+        (b.charCodeAt(2) << 16) |
+        (b.charCodeAt(3) << 24)
+      );
+    } catch (e) {
+      return 0;
+    }
+  }
+
+  function idxAdd(o) {
+    try {
+      const f = E.openFile('TXT/' + file + '.idx', 'a');
+      f.write(
+        String.fromCharCode(o & 255, (o >> 8) & 255, (o >> 16) & 255, o >>> 24),
+      );
+      f.close();
+      pages++;
     } catch (e) {}
+  }
+
+  function fileSize(p) {
+    try {
+      const st = fs.statSync(p);
+      return st ? st.size : -1;
+    } catch (e) {
+      return -1;
+    }
+  }
+
+  // BOOK.txt.sav holds the current page and the book's size. If the book has
+  // changed (or the .sav is gone) the page index is started again from page 1.
+  function loadSave() {
+    let j;
+    page = pages = 0;
+    size = fileSize('TXT/' + file);
+    try {
+      j = JSON.parse(fs.readFileSync('TXT/' + file + '.sav'));
+    } catch (e) {}
+    if (j && j.s === size) pages = fileSize('TXT/' + file + '.idx') >> 2;
+    if (pages > 0) page = E.clip(j.p | 0, 0, pages - 1);
+    else {
+      pages = 0;
+      try {
+        fs.unlink('TXT/' + file + '.idx');
+      } catch (e) {}
+      idxAdd(0);
+    }
   }
 
   function writeSave() {
     try {
       fs.writeFileSync(
         'TXT/' + file + '.sav',
-        JSON.stringify({ p: page, o: offs }),
+        '{"p":' + page + ',"s":' + size + '}',
       );
     } catch (e) {}
   }
 
   function fetchPage(p) {
-    const off = offs[p];
-    if (off === undefined) return;
-
+    off = idxRead(p);
     let f;
     try {
       f = E.openFile('TXT/' + file, 'r');
     } catch (e) {
       return;
     }
-    if (f.seek) f.seek(off);
-    else {
-      let skipped = 0;
-      while (skipped < off) {
-        const c = f.read(Math.min(off - skipped, 1024));
-        if (!c) break;
-        skipped += c.length;
-      }
-    }
+    seekTo(f, off);
     const d = f.read(1500);
     f.close();
 
@@ -167,7 +217,7 @@
     // lines before matching each one, so a blank line (which matches
     // anywhere) still moves past its newline and isn't shown again at the
     // top of the next page.
-    if (!eof && offs.length === p + 1) {
+    if (!eof && pages === p + 1) {
       let c = 0;
       lines.forEach((l, k) => {
         if (k) {
@@ -179,7 +229,7 @@
       });
       while (text[c] === ' ') c++;
       if (text[c] === '\n') c++;
-      offs.push(off + c);
+      idxAdd(off + c);
     }
   }
 
@@ -320,7 +370,7 @@
       return move(dir);
     }
     const p = page;
-    if (dir > 0 && !eof) page++;
+    if (dir > 0 && !eof && page + 1 < pages) page++;
     else if (dir < 0 && page > 0) page--;
     if (page !== p) {
       if (Pip.knob2Click) Pip.knob2Click(dir);
@@ -345,7 +395,7 @@
     Pip.removeListener('torch', onTorch);
     settings.idleTimeout = idle;
     if (Pip.kickIdleTimer) Pip.kickIdleTimer();
-    G = items = offs = lines = undefined;
+    G = items = lines = undefined;
     g.clear();
   };
 

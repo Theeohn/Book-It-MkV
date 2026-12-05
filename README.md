@@ -16,9 +16,10 @@
 
 A `.txt` file reader for your Pip-Boy. Supports sub-folders to help organize,
 and brightness control with the left wheel while reading. Auto-bookmarks on
-every page change by creating a `.sav` file next to the `.txt` file you're
-reading. Each visit to the library shows a random line of flavor text from
-`USER/BOOK_IT/subs.json`.
+every page change with two small files next to the `.txt` file you're reading: a
+`.sav` (your page) and an `.idx` (where each page starts, kept on the SD card so
+long books don't use up the Pip-Boy's memory). Each visit to the library shows a
+random line of flavor text from `USER/BOOK_IT/subs.json`.
 
 ### Controls
 
@@ -46,7 +47,9 @@ to go up a folder.
 
 - Plain ASCII text displays best. Windows (CRLF) line endings and tabs are fine.
 - Keep folder and file names short so the full path stays manageable.
-- Delete a book's `.sav` file to start it over from page 1.
+- Delete a book's `.sav` file to start it over from page 1. Its `.idx` is
+  rebuilt as you read.
+- If a book's file changes, Book-It notices and starts it over from page 1.
 - Add your own flavor text by editing `USER/BOOK_IT/subs.json` (a JSON array of
   strings).
 
