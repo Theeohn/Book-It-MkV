@@ -55,7 +55,7 @@ to go up a folder.
 - Claude threw most of this together, I'm no programmer but I edited a lot by
   hand.
 
-### License(s)
+### License
 
 This app is licensed under the MIT License. See
 [MIT](https://opensource.org/license/mit/) for more information.
